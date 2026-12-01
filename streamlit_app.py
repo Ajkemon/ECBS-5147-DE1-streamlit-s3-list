@@ -1,5 +1,6 @@
 import os
 import time
+from collections import Counter
 from datetime import datetime
 
 import boto3
@@ -60,5 +61,8 @@ st.dataframe(
     hide_index=True,
     column_config={"Created": st.column_config.DatetimeColumn(format="YYYY-MM-DD")},
 )
+
+st.subheader("Buckets created per day")
+st.bar_chart(Counter(bucket["CreationDate"].date() for bucket in buckets))
 
 display_under_the_hood()
