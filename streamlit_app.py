@@ -4,7 +4,8 @@ import boto3
 import streamlit as st
 from botocore.exceptions import BotoCoreError, ClientError
 
-st.title("My S3 buckets")
+st.set_page_config(page_title="My S3 buckets", page_icon="🪣")
+st.title("🪣 My S3 buckets")
 
 # Stop with an error if an environment variable is missing
 required = ["APP_USERNAME", "APP_PASSWORD", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION"]
@@ -33,5 +34,10 @@ except (ClientError, BotoCoreError) as e:
     st.error(f"Could not list the buckets: {e}")
     st.stop()
 
-for bucket in response["Buckets"]:
-    st.write(bucket["Name"])
+buckets = response["Buckets"]
+st.metric("Buckets", len(buckets))
+st.dataframe(
+    [{"Name": bucket["Name"], "Created": bucket["CreationDate"]} for bucket in buckets],
+    hide_index=True,
+    column_config={"Created": st.column_config.DatetimeColumn(format="YYYY-MM-DD")},
+)
