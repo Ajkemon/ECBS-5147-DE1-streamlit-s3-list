@@ -1,45 +1,25 @@
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 
 import boto3
 import streamlit as st
 from botocore.exceptions import BotoCoreError, ClientError
 
-# Price per request in USD, used for the cost estimate of each call (S3 in eu-west-1: $0.005 per 1,000 LIST requests)
+# Estimated price per request in USD (S3 in eu-west-1: $0.005 per 1,000 LIST requests)
 PRICES = {"list_buckets": 0.005 / 1000}
 
-# Every AWS call made while drawing the page, for the "Under the hood" panel
-calls = []
+# What the app did behind the scenes while drawing the page
+under_the_hood = []
 
 
-def call_aws(client, operation, **kwargs):
-    """Call AWS and log the call for the "Under the hood" panel."""
-    start = time.perf_counter()
-    response = getattr(client, operation)(**kwargs)
-    calls.append({
-        "timestamp": datetime.now(timezone.utc),
-        "service": client.meta.service_model.service_name,
-        "operation": operation,
-        "request_id": response["ResponseMetadata"]["RequestId"],
-        "latency_ms": round((time.perf_counter() - start) * 1000),
-        "est_cost_usd": PRICES[operation],
-    })
-    return response
+def add_under_the_hood(timestamp, service, event, comment):
+    under_the_hood.append({"Time": timestamp, "Service": service, "Event": event, "Comment": comment})
 
 
-def under_the_hood():
-    """Show every AWS call made while drawing the page."""
-    with st.expander(f"Under the hood: {len(calls)} AWS calls"):
-        st.dataframe(
-            calls,
-            hide_index=True,
-            column_config={
-                "timestamp": st.column_config.DatetimeColumn(format="HH:mm:ss"),
-                "est_cost_usd": st.column_config.NumberColumn(format="$%.6f"),
-            },
-        )
-        st.caption(f"Estimated total: ${sum(call['est_cost_usd'] for call in calls):.6f}")
+def display_under_the_hood():
+    with st.expander("Under the hood"):
+        st.dataframe(under_the_hood, hide_index=True)
 
 
 st.set_page_config(page_title="My S3 buckets", page_icon="🪣")
@@ -61,7 +41,14 @@ if username != os.environ["APP_USERNAME"] or password != os.environ["APP_PASSWOR
 # boto3 reads AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_DEFAULT_REGION from the environment
 try:
     s3 = boto3.client("s3")
-    response = call_aws(s3, "list_buckets")
+    start = time.perf_counter()
+    response = s3.list_buckets()
+    latency_ms = (time.perf_counter() - start) * 1000
+    est_cost = PRICES["list_buckets"]
+    add_under_the_hood(
+        datetime.now(), "s3", "list_buckets",
+        f"request ID {response['ResponseMetadata']['RequestId']}, {latency_ms:.0f} ms, ~${est_cost:.6f}",
+    )
 except (ClientError, BotoCoreError) as e:
     st.error(f"Could not list the buckets: {e}")
     st.stop()
@@ -74,4 +61,4 @@ st.dataframe(
     column_config={"Created": st.column_config.DatetimeColumn(format="YYYY-MM-DD")},
 )
 
-under_the_hood()
+display_under_the_hood()
